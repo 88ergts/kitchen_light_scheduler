@@ -1,29 +1,26 @@
 blueprint:
-  name: Küche – zwei Zeiträume, einzelne Leuchten und Präsenz
+  name: Küche – zwei Zeiträume mit Präsenz und Lux
   description: >-
-    Schaltet bei Präsenz je nach Uhrzeit einzelne Leuchten mit individuell
-    konfigurierter Helligkeit. Optional wird nur eingeschaltet, wenn der
-    Lux-Wert des Präsenzsensors unter dem eingestellten Grenzwert liegt.
-    Bei Abwesenheit wird nach kurzer Verzögerung ausgeschaltet; wenn ein
-    Taster den manuellen input_boolean-Helfer einschaltet, gilt die längere
-    Verzögerung.
+    Bei erkannter Belegung wird abhängig von Uhrzeit und Lux eine oder mehrere
+    Leuchten mit konfigurierter Helligkeit eingeschaltet. Je Zeitraum kannst
+    du mehrere Leuchten auswählen, wie bei der Home-Assistant-Aktion
+    „Leuchte einschalten“. Bei Abwesenheit schaltet die Automation nach einer
+    kurzen oder nach manueller Tasteränderung längeren Verzögerung aus.
   domain: automation
   input:
     presence_entity:
-      name: Präsenzsensor
+      name: Belegungssensor
       selector:
         entity:
           domain: binary_sensor
     illuminance_entity:
       name: Helligkeitssensor (Lux)
-      description: FP300-Illuminance-Entität.
       selector:
         entity:
           domain: sensor
           device_class: illuminance
     illuminance_limit:
       name: Einschalten unter diesem Lux-Wert
-      description: Bei höherem Messwert bleiben die Lichter aus.
       default: 100
       selector:
         number:
@@ -42,46 +39,15 @@ blueprint:
       default: "17:00:00"
       selector:
         time: {}
-    p1_light_1:
-      name: Zeitraum 1 – Leuchte 1
-      default: ""
+    lights_1:
+      name: Zeitraum 1 – Leuchten
       selector:
         entity:
-          domain: light
-    p1_brightness_1:
-      name: Zeitraum 1 – Helligkeit Leuchte 1
-      default: 50
-      selector:
-        number:
-          min: 1
-          max: 100
-          step: 1
-          unit_of_measurement: "%"
-          mode: slider
-    p1_light_2:
-      name: Zeitraum 1 – Leuchte 2
-      default: ""
-      selector:
-        entity:
-          domain: light
-    p1_brightness_2:
-      name: Zeitraum 1 – Helligkeit Leuchte 2
-      default: 50
-      selector:
-        number:
-          min: 1
-          max: 100
-          step: 1
-          unit_of_measurement: "%"
-          mode: slider
-    p1_light_3:
-      name: Zeitraum 1 – Leuchte 3 (optional)
-      default: ""
-      selector:
-        entity:
-          domain: light
-    p1_brightness_3:
-      name: Zeitraum 1 – Helligkeit Leuchte 3
+          multiple: true
+          filter:
+            domain: light
+    brightness_1:
+      name: Zeitraum 1 – Helligkeit
       default: 50
       selector:
         number:
@@ -100,46 +66,15 @@ blueprint:
       default: "23:00:00"
       selector:
         time: {}
-    p2_light_1:
-      name: Zeitraum 2 – Leuchte 1
-      default: ""
+    lights_2:
+      name: Zeitraum 2 – Leuchten
       selector:
         entity:
-          domain: light
-    p2_brightness_1:
-      name: Zeitraum 2 – Helligkeit Leuchte 1
-      default: 100
-      selector:
-        number:
-          min: 1
-          max: 100
-          step: 1
-          unit_of_measurement: "%"
-          mode: slider
-    p2_light_2:
-      name: Zeitraum 2 – Leuchte 2
-      default: ""
-      selector:
-        entity:
-          domain: light
-    p2_brightness_2:
-      name: Zeitraum 2 – Helligkeit Leuchte 2
-      default: 100
-      selector:
-        number:
-          min: 1
-          max: 100
-          step: 1
-          unit_of_measurement: "%"
-          mode: slider
-    p2_light_3:
-      name: Zeitraum 2 – Leuchte 3
-      default: ""
-      selector:
-        entity:
-          domain: light
-    p2_brightness_3:
-      name: Zeitraum 2 – Helligkeit Leuchte 3
+          multiple: true
+          filter:
+            domain: light
+    brightness_2:
+      name: Zeitraum 2 – Helligkeit
       default: 100
       selector:
         number:
@@ -210,33 +145,11 @@ action:
             entity_id: !input illuminance_entity
             below: !input illuminance_limit
         sequence:
-          - if:
-              - condition: template
-                value_template: "{{ !input.p1_light_1 != '' }}"
-            then:
-              - service: light.turn_on
-                target:
-                  entity_id: !input p1_light_1
-                data:
-                  brightness_pct: !input p1_brightness_1
-          - if:
-              - condition: template
-                value_template: "{{ !input.p1_light_2 != '' }}"
-            then:
-              - service: light.turn_on
-                target:
-                  entity_id: !input p1_light_2
-                data:
-                  brightness_pct: !input p1_brightness_2
-          - if:
-              - condition: template
-                value_template: "{{ !input.p1_light_3 != '' }}"
-            then:
-              - service: light.turn_on
-                target:
-                  entity_id: !input p1_light_3
-                data:
-                  brightness_pct: !input p1_brightness_3
+          - service: light.turn_on
+            target:
+              entity_id: !input lights_1
+            data:
+              brightness_pct: !input brightness_1
       - conditions:
           - condition: trigger
             id: occupied
@@ -246,33 +159,11 @@ action:
             entity_id: !input illuminance_entity
             below: !input illuminance_limit
         sequence:
-          - if:
-              - condition: template
-                value_template: "{{ !input.p2_light_1 != '' }}"
-            then:
-              - service: light.turn_on
-                target:
-                  entity_id: !input p2_light_1
-                data:
-                  brightness_pct: !input p2_brightness_1
-          - if:
-              - condition: template
-                value_template: "{{ !input.p2_light_2 != '' }}"
-            then:
-              - service: light.turn_on
-                target:
-                  entity_id: !input p2_light_2
-                data:
-                  brightness_pct: !input p2_brightness_2
-          - if:
-              - condition: template
-                value_template: "{{ !input.p2_light_3 != '' }}"
-            then:
-              - service: light.turn_on
-                target:
-                  entity_id: !input p2_light_3
-                data:
-                  brightness_pct: !input p2_brightness_3
+          - service: light.turn_on
+            target:
+              entity_id: !input lights_2
+            data:
+              brightness_pct: !input brightness_2
       - conditions:
           - condition: trigger
             id: clear
@@ -291,13 +182,10 @@ action:
             state: "off"
           - service: light.turn_off
             target:
-              entity_id:
-                - !input p1_light_1
-                - !input p1_light_2
-                - !input p1_light_3
-                - !input p2_light_1
-                - !input p2_light_2
-                - !input p2_light_3
+              entity_id: !input lights_1
+          - service: light.turn_off
+            target:
+              entity_id: !input lights_2
           - service: input_boolean.turn_off
             target:
               entity_id: !input manual_override_helper
