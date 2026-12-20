@@ -1,12 +1,10 @@
 blueprint:
-  name: Küchenlicht nach Uhrzeit, Präsenz und manueller Änderung
+  name: Küche – zwei Zeiträume, Szenen und Präsenz
   description: >-
-    Schaltet das Licht bei Präsenz im gewählten Zeitfenster ein. Solange sich
-    der Lichtzustand nicht manuell ändert, übernimmt der Präsenzsensor das
-    Ausschalten mit der kurzen Verzögerung. Wird das Licht nach dem
-    automatischen Einschalten manuell angepasst (Helligkeit, Farbe oder
-    zusätzliche Leuchten in der gewählten Lichtgruppe), gilt die längere
-    Verzögerung nach erkannter Abwesenheit.
+    Aktiviert bei Präsenz je nach Uhrzeit eine von zwei wählbaren Szenen.
+    Bei Abwesenheit wird nach kurzer Verzögerung ausgeschaltet. Ein separater
+    input_boolean kann durch Taster gesetzt werden, wenn Licht manuell geändert
+    wurde; dann gilt die längere Abwesenheitsverzögerung.
   domain: automation
   input:
     presence_entity:
@@ -14,24 +12,51 @@ blueprint:
       selector:
         entity:
           domain: binary_sensor
-    light_entity:
-      name: Küchenlicht oder Lichtgruppe
-      description: Alle Leuchten, deren manuelle Änderungen berücksichtigt werden sollen.
+    lights:
+      name: Küchenlichter
+      description: Lichtgruppe oder einzelne Leuchte(n), die ausgeschaltet werden.
       selector:
-        entity:
-          domain:
-            - light
-            - switch
-    active_start:
-      name: Beginn des Automatikzeitraums
+        target:
+          entity:
+            domain: light
+    period_1_start:
+      name: Zeitraum 1 – Beginn
       default: "06:00:00"
       selector:
         time: {}
-    active_end:
-      name: Ende des Automatikzeitraums
+    period_1_end:
+      name: Zeitraum 1 – Ende
+      default: "17:00:00"
+      selector:
+        time: {}
+    scene_1:
+      name: Szene für Zeitraum 1
+      description: Zum Beispiel zwei Leuchten mit je 50 Prozent Helligkeit.
+      selector:
+        entity:
+          domain: scene
+    period_2_start:
+      name: Zeitraum 2 – Beginn
+      default: "17:00:00"
+      selector:
+        time: {}
+    period_2_end:
+      name: Zeitraum 2 – Ende
       default: "23:00:00"
       selector:
         time: {}
+    scene_2:
+      name: Szene für Zeitraum 2
+      description: Zum Beispiel drei Leuchten mit je 100 Prozent Helligkeit.
+      selector:
+        entity:
+          domain: scene
+    manual_override_helper:
+      name: Helfer für manuelle Lichtänderung
+      description: input_boolean, den deine Taster bei manueller Änderung einschalten.
+      selector:
+        entity:
+          domain: input_boolean
     automatic_off_delay:
       name: Ausschaltverzögerung ohne manuelle Änderung
       default:
@@ -44,12 +69,6 @@ blueprint:
         minutes: 30
       selector:
         duration: {}
-    manual_override_helper:
-      name: Helfer für manuelle Lichtänderung
-      description: input_boolean, der bei einer manuellen Anpassung gesetzt wird.
-      selector:
-        entity:
-          domain: input_boolean
 
 mode: restart
 max_exceeded: silent
@@ -63,50 +82,49 @@ trigger:
     entity_id: !input presence_entity
     to: "off"
     id: clear
-  - platform: state
-    entity_id: !input light_entity
-    id: light_changed
 
 variables:
-  start_time: !input active_start
-  end_time: !input active_end
-  in_active_window: >-
-    {% set current = now().strftime('%H:%M:%S') %}
-    {% if start_time <= end_time %}
-      {{ start_time <= current < end_time }}
+  p1_start: !input period_1_start
+  p1_end: !input period_1_end
+  p2_start: !input period_2_start
+  p2_end: !input period_2_end
+  current_time: "{{ now().strftime('%H:%M:%S') }}"
+  in_p1: >-
+    {% if p1_start <= p1_end %}
+      {{ p1_start <= current_time < p1_end }}
     {% else %}
-      {{ current >= start_time or current < end_time }}
+      {{ current_time >= p1_start or current_time < p1_end }}
+    {% endif %}
+  in_p2: >-
+    {% if p2_start <= p2_end %}
+      {{ p2_start <= current_time < p2_end }}
+    {% else %}
+      {{ current_time >= p2_start or current_time < p2_end }}
     {% endif %}
 
 action:
   - choose:
-      # Präsenz schaltet bei Bedarf ein. Der Helfer wird zurückgesetzt, sobald
-      # die Küche leer ist, damit der nächste Durchgang wieder kurz verzögert.
       - conditions:
           - condition: trigger
             id: occupied
           - condition: template
-            value_template: "{{ in_active_window }}"
+            value_template: "{{ in_p1 }}"
         sequence:
-          - choose:
-              - conditions:
-                  - condition: state
-                    entity_id: !input light_entity
-                    state: "off"
-                sequence:
-                  - service: light.turn_on
-                    target:
-                      entity_id: !input light_entity
-                  - service: input_boolean.turn_on
-                    target:
-                      entity_id: !input manual_override_helper
-
+          - service: scene.turn_on
+            target:
+              entity_id: !input scene_1
+      - conditions:
+          - condition: trigger
+            id: occupied
+          - condition: template
+            value_template: "{{ in_p2 }}"
+        sequence:
+          - service: scene.turn_on
+            target:
+              entity_id: !input scene_2
       - conditions:
           - condition: trigger
             id: clear
-          - condition: state
-            entity_id: !input light_entity
-            state: "on"
         sequence:
           - choose:
               - conditions:
@@ -120,13 +138,8 @@ action:
           - condition: state
             entity_id: !input presence_entity
             state: "off"
-          - condition: state
-            entity_id: !input light_entity
-            state: "on"
           - service: light.turn_off
-            target:
-              entity_id: !input light_entity
+            target: !input lights
           - service: input_boolean.turn_off
             target:
               entity_id: !input manual_override_helper
-
