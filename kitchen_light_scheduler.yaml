@@ -6,6 +6,9 @@ blueprint:
     du mehrere Leuchten auswählen, wie bei der Home-Assistant-Aktion
     „Leuchte einschalten“. Bei Abwesenheit schaltet die Automation nach einer
     kurzen oder nach manueller Tasteränderung längeren Verzögerung aus.
+    Solange der manuelle Helfer aktiv ist, werden bei erneuter Präsenz keine
+    Zeitplanhelligkeiten angewendet. So bleiben manuelle Änderungen während
+    der verlängerten Abwesenheitsfrist erhalten.
   domain: automation
   input:
     presence_entity:
@@ -139,6 +142,9 @@ action:
       - conditions:
           - condition: trigger
             id: occupied
+          - condition: state
+            entity_id: !input manual_override_helper
+            state: "off"
           - condition: template
             value_template: "{{ in_p1 }}"
           - condition: numeric_state
@@ -153,6 +159,9 @@ action:
       - conditions:
           - condition: trigger
             id: occupied
+          - condition: state
+            entity_id: !input manual_override_helper
+            state: "off"
           - condition: template
             value_template: "{{ in_p2 }}"
           - condition: numeric_state
